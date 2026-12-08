@@ -48,7 +48,6 @@ fn main() {
     println!("cargo:rerun-if-changed=targets.rs");
     #[cfg(all(feature = "msvc_version_validation", target_env = "msvc"))]
     validate_msvc_version();
-    verify_release_is_immutable();
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("Failed to get OUT_DIR environment"));
     let artifact = get_target_artifact(static_crt());
     let file_path = out_dir.join("machdxcompiler.tar.gz");
@@ -151,60 +150,6 @@ fn validate_msvc_version() {
     }
 }
 
-/// Fetches the JSON body of `GET /repos/{owner}/{repo}/releases/{path}` from the
-/// GitHub REST API. Panics if the request fails or the response isn't valid UTF-8.
-fn fetch_release_json(path: &str) -> String {
-    let api_url = format!(
-        "https://api.github.com/repos/{RELEASE_REPO_OWNER}/{RELEASE_REPO_NAME}/releases/{path}"
-    );
-
-    let output = Command::new("curl")
-        .arg("--location")
-        .arg(&api_url)
-        .output()
-        .expect("Failed to start Curl to query the GitHub releases API");
-    if !output.status.success() {
-        panic!(
-            "Failed to query the GitHub releases API at {api_url}:\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-
-    String::from_utf8(output.stdout).expect("GitHub releases API returned a non-UTF-8 response")
-}
-
-/// Verifies that [`RELEASE_TAG`] is an [immutable release], so its assets cannot be
-/// swapped out after publication. Panics if the release is not immutable or its status
-/// cannot be determined via the GitHub REST API.
-///
-/// [immutable release]: https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases
-fn verify_release_is_immutable() {
-    let body = fetch_release_json(&format!("tags/{RELEASE_TAG}"));
-
-    if !release_json_is_immutable(&body) {
-        panic!(
-            "Refusing to download a mutable GitHub release.\n\n\
-             `{RELEASE_REPO_OWNER}/{RELEASE_REPO_NAME}` release `{RELEASE_TAG}` is not an immutable \
-             release, so its assets could be replaced after publication without any change to this \
-             crate's source. Publish an immutable release and bump `RELEASE_TAG` before building.\n\
-             https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases"
-        );
-    }
-}
-
-/// Returns `true` if the release API JSON reports `"immutable": true`.
-fn release_json_is_immutable(body: &str) -> bool {
-    json_field(body, "immutable").is_some_and(|value| value.starts_with("true"))
-}
-
-/// Returns the JSON text immediately following a top-level `"key":`, with leading
-/// whitespace trimmed, scanning the payload directly to avoid a JSON-parser build
-/// dependency.
-fn json_field<'a>(json: &'a str, key: &str) -> Option<&'a str> {
-    let (_, after_key) = json.split_once(&format!("\"{key}\""))?;
-    Some(after_key.trim_start().strip_prefix(':')?.trim_start())
-}
-
 /// Verifies that the downloaded archive's SHA-256 matches `expected`, pinning the
 /// exact native-binary bytes that get linked. Panics if the archive cannot be read
 /// or its digest does not match.
@@ -285,6 +230,7 @@ fn get_target_artifact(static_crt: bool) -> ReleaseArtifact {
 /// Downloads the provided URL to a file.
 fn download_released_library(url: &str, file_path: &Path) {
     match Command::new("curl")
+        .arg("--fail")
         .arg("--location")
         .arg("-o")
         .arg(file_path)

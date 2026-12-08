@@ -1,5 +1,5 @@
-use super::{fetch_release_json, json_field, release_json_is_immutable};
 use super::{RELEASE_REPO_NAME, RELEASE_REPO_OWNER};
+use std::process::Command;
 
 /// Regenerates `targets.rs` from the latest GitHub release and stops the build.
 ///
@@ -80,6 +80,42 @@ fn render_targets_file(tag: &str, targets: &[(&str, bool, &str)]) -> String {
     }
     out.push_str("];\n");
     out
+}
+
+/// Fetches the JSON body of `GET /repos/{owner}/{repo}/releases/{path}` from the
+/// GitHub REST API. Panics if the request fails or the response isn't valid UTF-8.
+fn fetch_release_json(path: &str) -> String {
+    let api_url = format!(
+        "https://api.github.com/repos/{RELEASE_REPO_OWNER}/{RELEASE_REPO_NAME}/releases/{path}"
+    );
+
+    let output = Command::new("curl")
+        .arg("--fail")
+        .arg("--location")
+        .arg(&api_url)
+        .output()
+        .expect("Failed to start Curl to query the GitHub releases API");
+    if !output.status.success() {
+        panic!(
+            "Failed to query the GitHub releases API at {api_url}:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    String::from_utf8(output.stdout).expect("GitHub releases API returned a non-UTF-8 response")
+}
+
+/// Returns `true` if the release API JSON reports `"immutable": true`.
+fn release_json_is_immutable(body: &str) -> bool {
+    json_field(body, "immutable").is_some_and(|value| value.starts_with("true"))
+}
+
+/// Returns the JSON text immediately following a top-level `"key":`, with leading
+/// whitespace trimmed, scanning the payload directly to avoid a JSON-parser build
+/// dependency.
+fn json_field<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let (_, after_key) = json.split_once(&format!("\"{key}\""))?;
+    Some(after_key.trim_start().strip_prefix(':')?.trim_start())
 }
 
 /// Reads a top-level `"key": "<string>"` field out of a JSON object.

@@ -51,7 +51,20 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("Failed to get OUT_DIR environment"));
     let artifact = get_target_artifact(static_crt());
     let file_path = out_dir.join("machdxcompiler.tar.gz");
-    download_released_library(&artifact.url, &file_path);
+    println!("cargo:rerun-if-env-changed=MACH_DXCOMPILER_ARCHIVE");
+    match env::var_os("MACH_DXCOMPILER_ARCHIVE") {
+        // A local copy of the archive, for builds without network access. It
+        // must be the archive `targets.rs` pins: the checksum below still applies.
+        Some(archive) => {
+            fs::copy(&archive, &file_path).unwrap_or_else(|e| {
+                panic!(
+                    "Failed to copy MACH_DXCOMPILER_ARCHIVE {}: {e}",
+                    Path::new(&archive).display()
+                )
+            });
+        }
+        None => download_released_library(&artifact.url, &file_path),
+    }
     verify_checksum(&file_path, artifact.sha256);
     extract_tar_gz(&file_path, &out_dir);
     #[cfg(feature = "cbindings")]
@@ -246,7 +259,10 @@ fn download_released_library(url: &str, file_path: &Path) {
                         panic!("Failed to remove incomplete file");
                     }
                 }
-                panic!("{result}");
+                panic!(
+                    "Failed to download DXC binary from {url} ({result}); set \
+                     MACH_DXCOMPILER_ARCHIVE to a local copy of it to build offline"
+                );
             }
         }
         Err(_) => {
@@ -255,7 +271,10 @@ fn download_released_library(url: &str, file_path: &Path) {
                     panic!("Failed to remove incomplete file");
                 }
             }
-            panic!("Failed to download DXC binary");
+            panic!(
+                "Failed to download DXC binary from {url}; set MACH_DXCOMPILER_ARCHIVE \
+                 to a local copy of it to build offline"
+            );
         }
     }
 }

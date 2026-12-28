@@ -23,7 +23,7 @@ mach_dxcompiler_rs::DxcCreateInstance(&Dxc::CLSID_DxcCompiler, &Dxc::IDxcCompile
 
 ### Building offline
 
-The build script downloads the prebuilt archive for the target from this crate's pinned release. Where the build has no network access, download that archive beforehand and set `MACH_DXCOMPILER_ARCHIVE` to its path. The build copies it instead of downloading, and still checks it against the SHA-256 pinned in `targets.rs`.
+The build script downloads a precompiled binary specified in [`targets.rs`](/targets.rs). For environments without network access, the archive can be supplied using the `MACH_DXCOMPILER_ARCHIVE` command-line variable. The archive must match the compilation target and have the appropriate checksum.
 
 ### Visual Studio Requirement
 

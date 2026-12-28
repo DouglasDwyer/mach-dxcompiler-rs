@@ -51,20 +51,14 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("Failed to get OUT_DIR environment"));
     let artifact = get_target_artifact(static_crt());
     let file_path = out_dir.join("machdxcompiler.tar.gz");
-    println!("cargo:rerun-if-env-changed=MACH_DXCOMPILER_ARCHIVE");
-    match env::var_os("MACH_DXCOMPILER_ARCHIVE") {
-        // A local copy of the archive, for builds without network access. It
-        // must be the archive `targets.rs` pins: the checksum below still applies.
-        Some(archive) => {
-            fs::copy(&archive, &file_path).unwrap_or_else(|e| {
-                panic!(
-                    "Failed to copy MACH_DXCOMPILER_ARCHIVE {}: {e}",
-                    Path::new(&archive).display()
-                )
-            });
-        }
-        None => download_released_library(&artifact.url, &file_path),
+
+    if let Some(external_archive) = get_external_archive_path() {
+        fs::copy(&external_archive, &file_path)
+            .expect("failed to copy MACH_DXCOMPILER_ARCHIVE to OUT_DIR");
+    } else {
+        download_released_library(&artifact.url, &file_path);
     }
+
     verify_checksum(&file_path, artifact.sha256);
     extract_tar_gz(&file_path, &out_dir);
     #[cfg(feature = "cbindings")]
@@ -200,6 +194,13 @@ fn sha256_hex(data: &[u8]) -> String {
         let _ = write!(hex, "{byte:02x}");
     }
     hex
+}
+
+/// If the `MACH_DXCOMPILER_ARCHIVE` environment variable was provided, then the archive
+/// should be copied from the returned path (rather than downloaded from the web).
+fn get_external_archive_path() -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed=MACH_DXCOMPILER_ARCHIVE");
+    env::var_os("MACH_DXCOMPILER_ARCHIVE").map(PathBuf::from)
 }
 
 /// Gets the download URL and metadata for the appropriate DXC binary.

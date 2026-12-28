@@ -21,6 +21,10 @@ mach_dxcompiler_rs::DxcCreateInstance(&Dxc::CLSID_DxcCompiler, &Dxc::IDxcCompile
 // ... use the shader compiler ...
 ```
 
+### Building offline
+
+The build script downloads the prebuilt archive for the target from this crate's pinned release. Where the build has no network access, download that archive beforehand and set `MACH_DXCOMPILER_ARCHIVE` to its path. The build copies it instead of downloading, and still checks it against the SHA-256 pinned in `targets.rs`.
+
 ### Visual Studio Requirement
 
 For MSVC users, ensure that your version of Visual Studio is at least 17.11 or higher. This is necessary for compatibility with the build tools and libraries used in this project.
